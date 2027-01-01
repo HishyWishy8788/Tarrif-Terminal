@@ -7,9 +7,10 @@ from typing import Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 
 from auth import AUTH_ENABLED, clerk_auth_middleware
-from chat import handle_chat
+from chat import client_ip, handle_chat
 from models import (
     AIIntent,
     ChatRequest,
@@ -26,7 +27,7 @@ from models import (
 )
 from news_adapters import fetch_finnhub, fetch_gnews
 from news_pressure import CATEGORY_KEYS, pressure, sampler
-from store import store
+from store import AlreadyDecided, store
 
 SEED_KEY = os.environ.get("TARIFF_SEED_KEY", "demo-seed")
 
@@ -128,6 +129,11 @@ app.add_middleware(
 app.middleware("http")(clerk_auth_middleware)
 
 
+@app.exception_handler(AlreadyDecided)
+async def already_decided(_request: Request, exc: AlreadyDecided) -> JSONResponse:
+    return JSONResponse({"detail": f"alert is already {str(exc).lower()}"}, status_code=409)
+
+
 # ---------------------------------------------------------------- existing API
 
 @app.get("/api/health", response_model=HealthResponse)
@@ -188,7 +194,7 @@ def reject_intent(intent_id: str) -> AIIntent:
 @app.post("/api/intents/{intent_id}/snooze", response_model=AIIntent)
 def snooze_intent(intent_id: str, body: Optional[SnoozeRequest] = None) -> AIIntent:
     minutes = body.minutes if body else 60
-    intent = store.transition(intent_id, "SNOOZED", note=f"snoozed {minutes}m")
+    intent = store.transition(intent_id, "SNOOZED", note=f"snoozed {minutes}m", snooze_minutes=minutes)
     if intent is None:
         raise HTTPException(status_code=404, detail="intent not found")
     return intent
@@ -215,13 +221,9 @@ def severity() -> SeverityResponse:
 @app.post("/api/chat", response_model=ChatResponse)
 async def chat(body: ChatRequest, request: Request) -> ChatResponse:
     user_id = getattr(request.state, "user_id", None) or "anonymous"
-    ip = request.client.host if request.client else "unknown"
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        ip = fwd.split(",")[0].strip()
     return await handle_chat(
         user_id=user_id,
-        ip=ip,
+        ip=client_ip(request),
         body_message=body.message,
         history=body.history,
         active_intent=store.active_intent(),
@@ -337,4 +339,6 @@ async def admin_refresh_news() -> dict:
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run("main:app", host="0.0.0.0", port=3001, reload=False)
+    # Without Clerk configured every route is open, so stay on this machine unless
+    # the operator deliberately exposes the server.
+    uvicorn.run("main:app", host=os.environ.get("HOST", "127.0.0.1"), port=3001, reload=False)

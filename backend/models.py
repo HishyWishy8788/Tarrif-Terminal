@@ -59,6 +59,7 @@ class AIIntent(BaseModel):
     state: IntentState
     createdAt: str
     updatedAt: str
+    snoozedUntil: Optional[str] = None
     auditLog: list[AuditEntry] = []
 
 

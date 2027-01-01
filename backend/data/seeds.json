@@ -2,12 +2,12 @@
   "food": {
     "signalId": "sig_food_global_001",
     "causalChain": "Imported staples may lift next month’s grocery run.",
-    "recommendedAction": "Move $55 into buffer"
+    "recommendedAction": "Move {buffer} into buffer"
   },
   "fuel": {
     "signalId": "sig_fuel_market_004",
     "causalChain": "Fuel moves fast for a commute-heavy household.",
-    "recommendedAction": "Move $35 into buffer"
+    "recommendedAction": "Move {buffer} into buffer"
   },
   "repairs": {
     "signalId": "sig_repairs_global_002",
