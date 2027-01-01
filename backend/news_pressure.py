@@ -1,7 +1,7 @@
 """Decaying-window news-pressure store.
 
 Each `bump(key)` registers an event timestamp. The current `score(key)` is
-the sum of `exp(-elapsed/half_life)` over all events. Older events fade.
+the sum of `0.5 ** (elapsed/half_life)` over all events. Older events fade.
 
 `Sampler` snapshots the score every `interval_s` into a fixed-length deque,
 giving the wave chart a smooth time series without re-computing on every
@@ -10,7 +10,6 @@ request.
 from __future__ import annotations
 
 import asyncio
-import math
 import time
 from collections import defaultdict, deque
 from typing import Deque
@@ -42,7 +41,7 @@ class PressureStore:
         events = self._events.get(key, ())
         if not events:
             return 0.0
-        return sum(math.exp(-(now - t) / self.half_life) for t in events if t <= now)
+        return sum(0.5 ** ((now - t) / self.half_life) for t in events if t <= now)
 
     def all_scores(self) -> dict[str, float]:
         now = time.time()

@@ -19,9 +19,9 @@ CATEGORY_PATTERNS: Final[list[tuple[EventCategory, list[str]]]] = [
     (
         "FOOD_GROCERIES",
         [
-            r"\btariff\b", r"\bproduce\b", r"\bgrocer", r"\bfood\b",
-            r"\bdairy\b", r"\bwheat\b", r"\bbasket\b", r"\bcrop\b",
-            r"\bsupermarket\b", r"\bmeat\b", r"\binflation\b", r"\bCPI\b",
+            r"\btariffs?\b", r"\bproduce\b", r"\bgrocer", r"\bfood\b",
+            r"\bdairy\b", r"\bwheat\b", r"\bbasket\b", r"\bcrops?\b",
+            r"\bsupermarkets?\b", r"\bmeat\b", r"\binflation\b", r"\bCPI\b",
             r"\bagricultur",
         ],
     ),
@@ -45,8 +45,8 @@ CATEGORY_PATTERNS: Final[list[tuple[EventCategory, list[str]]]] = [
     (
         "TRADE_GOODS_REPAIRS",
         [
-            r"\bappliance\b", r"\brepair\b", r"\bparts\b",
-            r"\bauto parts\b", r"\bsupply chain\b", r"\bimport\b",
+            r"\bappliances?\b", r"\brepairs?\b", r"\bparts\b",
+            r"\bauto parts\b", r"\bsupply chain\b", r"\bimports?\b",
             r"\bduties\b", r"\btrade war\b",
         ],
     ),
