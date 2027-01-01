@@ -1,17 +1,55 @@
-import { ANALYSTS, AUDIT_HISTORY, type ViewKey } from "../data/mocks";
+import { ANALYSTS, type Tone, type ViewKey } from "../data/mocks";
+import { useAllIntents } from "../hooks/useIntents";
+import { auditHistory } from "../lib/impact";
 import { InlineChat } from "./InlineChat";
+import { relativeTime } from "./labels";
+
+const EVENTS: Record<string, { label: string; tone: Tone }> = {
+  STATE_PENDING: { label: "Back", tone: "amber" },
+  STATE_APPROVED: { label: "Approved", tone: "mint" },
+  STATE_REJECTED: { label: "Dismissed", tone: "muted" },
+  STATE_SNOOZED: { label: "Later", tone: "sky" },
+  CREATED: { label: "Opened", tone: "amber" },
+  RECALCULATED: { label: "Updated", tone: "sky" },
+};
 
 interface Props {
   view: ViewKey;
 }
 
 export function RightRail({ view }: Props) {
+  const intentsQ = useAllIntents();
+  const history = auditHistory(intentsQ.data ?? [], 8);
+
   return (
-    <aside className="rail" aria-label="Live signal insights">
+    <aside className="rail" aria-label="History and advisor">
       <div className="rail-section">
         <div className="rail-section-head">
-          <h3>Live Signal Insights</h3>
-          <small className="pill-live" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>Live Hub</small>
+          <h3>Audit History</h3>
+          <small>Newest first</small>
+        </div>
+        <div className="audit-list">
+          {intentsQ.isError && <p className="empty-note">History is unavailable.</p>}
+          {intentsQ.isSuccess && history.length === 0 && (
+            <p className="empty-note">Your decisions will appear here.</p>
+          )}
+          {history.map((h) => {
+            const event = EVENTS[h.event] ?? { label: h.event, tone: "muted" };
+            return (
+              <div key={`${h.ts}-${h.event}`} className="audit-item" title={h.note ?? undefined}>
+                <span className={`audit-who tone-${event.tone}`}>{event.label}</span>
+                <span className="audit-what">{h.title}</span>
+                <span className="audit-when">{relativeTime(h.ts)}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="rail-section">
+        <div className="rail-section-head">
+          <h3>Commentary</h3>
+          <small>Sample · fictional analysts</small>
         </div>
         <div className="rail-insights">
           {ANALYSTS.map((a) => (
@@ -26,27 +64,7 @@ export function RightRail({ view }: Props) {
                 </div>
               </div>
               <p className="insight-quote">"{a.note}"</p>
-              <div className="insight-foot">
-                <span>Confidence</span>
-                <span className="insight-confidence">{a.confidence}%</span>
-              </div>
             </article>
-          ))}
-        </div>
-      </div>
-
-      <div className="rail-section">
-        <div className="rail-section-head">
-          <h3>Audit History</h3>
-          <small>Read-only · no automated actions</small>
-        </div>
-        <div className="audit-list">
-          {AUDIT_HISTORY.map((a, i) => (
-            <div key={i} className="audit-item">
-              <span className={`audit-who tone-${a.tone}`}>{a.who}</span>
-              <span className="audit-what">{a.what}</span>
-              <span className="audit-when">{a.when}</span>
-            </div>
           ))}
         </div>
       </div>

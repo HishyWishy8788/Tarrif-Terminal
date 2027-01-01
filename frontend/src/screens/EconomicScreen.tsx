@@ -7,7 +7,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_TONES,
   relativeTime,
-  sentimentLabel,
+  severityFromConfidence,
 } from "../components/labels";
 import { useLiveData } from "../hooks/useLiveData";
 import { ECON_CALENDAR } from "../data/mocks";
@@ -102,7 +102,7 @@ export function EconomicScreen() {
             <div className="econ-feed-list">
               {items.map((s) => {
                 const tone = CATEGORY_TONES[s.category];
-                const sentiment = sentimentLabel(s.category, s.confidence);
+                const sentiment = severityFromConfidence(s.confidence);
                 return (
                   <article key={s.id} className={`econ-feed-item tone-${tone}`}>
                     <span className="econ-region">{regionFromSource(s.source)}</span>
@@ -145,6 +145,7 @@ export function EconomicScreen() {
           <article className="card">
             <div className="card-row" style={{ marginBottom: 12 }}>
               <h2 className="card-title">Upcoming calendar</h2>
+              <span className="sample-tag">Sample data</span>
             </div>
             <div className="calendar-list">
               {ECON_CALENDAR.map((c, i) => (

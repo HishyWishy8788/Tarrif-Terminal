@@ -42,6 +42,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const api = {
   health: () => request<{ ok: boolean; version: string }>("/health"),
   profile: () => request<UserProfile>("/profile"),
+  saveProfile: (profile: UserProfile) =>
+    request<UserProfile>("/profile", { method: "PUT", body: JSON.stringify(profile) }),
   feed: (origin: SignalOrigin) =>
     request<WorldSignal[]>(`/feed?origin=${origin}`),
   activeIntent: () => request<AIIntent | null>("/intents/active"),

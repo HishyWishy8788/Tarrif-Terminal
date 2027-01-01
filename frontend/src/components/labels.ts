@@ -19,15 +19,6 @@ export const CATEGORY_TONES: Record<EventCategory, Tone> = {
   UNCLASSIFIED: "muted",
 };
 
-export function sentimentLabel(category: EventCategory, confidence: number): string {
-  const high = confidence >= 0.75;
-  if (category === "LABOR_INCOME" || category === "TRADE_GOODS_REPAIRS")
-    return high ? "Hawkish" : "Watch";
-  if (category === "FOOD_GROCERIES" || category === "FUEL_COMMUTE" || category === "RENT_UTILITIES")
-    return high ? "Hawkish" : "Neutral";
-  return "Neutral";
-}
-
 export const STATE_LABELS: Record<IntentState, string> = {
   PENDING: "Needs review",
   APPROVED: "Approved",
