@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 export type SpendingBand = "<2k" | "2-4k" | "4-6k" | "6k+";
 export type BufferBand = "<1mo" | "1-3mo" | "3-6mo" | "6mo+";
@@ -38,41 +38,43 @@ function save(answers: OnboardingAnswers) {
   }
 }
 
+// One copy for the whole app, so that answering the questions updates the
+// dashboard straight away.
+let current = load();
+const listeners = new Set<() => void>();
+
+function set(next: OnboardingAnswers) {
+  current = next;
+  listeners.forEach((notify) => notify());
+}
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  return () => {
+    listeners.delete(notify);
+  };
+}
+
+function update(patch: Partial<OnboardingAnswers>) {
+  const next = { ...current, ...patch };
+  save(next);
+  set(next);
+}
+
+function reset() {
+  update({ spending: undefined, buffer: undefined, stress: [], completed: false });
+}
+
+if (typeof window !== "undefined") {
+  // Another tab changed the answers.
+  window.addEventListener("storage", (e) => {
+    if (e.key === STORAGE_KEY) set(load());
+  });
+  // ?onboarding=1 asks the questions again.
+  if (new URLSearchParams(window.location.search).get("onboarding") === "1") reset();
+}
+
 export function useOnboarding() {
-  const [answers, setAnswers] = useState<OnboardingAnswers>(load);
-
-  // Cross-tab sync (in case the user has the dashboard open twice)
-  useEffect(() => {
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === STORAGE_KEY) setAnswers(load());
-    };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
-
-  const update = useCallback((patch: Partial<OnboardingAnswers>) => {
-    setAnswers((prev) => {
-      const next = { ...prev, ...patch };
-      save(next);
-      return next;
-    });
-  }, []);
-
-  const reset = useCallback(() => {
-    const blank: OnboardingAnswers = { stress: [], completed: false };
-    save(blank);
-    setAnswers(blank);
-  }, []);
-
-  // Force-show via ?onboarding=1 URL param
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const url = new URL(window.location.href);
-    if (url.searchParams.get("onboarding") === "1" && answers.completed) {
-      reset();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
+  const answers = useSyncExternalStore(subscribe, () => current);
   return { ...answers, update, reset };
 }
