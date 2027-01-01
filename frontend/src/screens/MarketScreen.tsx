@@ -51,11 +51,10 @@ export function MarketScreen() {
         title="Market News"
         subtitle={
           live
-            ? `${live.headlineCount} headlines tracked · tape moves on news pressure`
+            ? `${live.headlineCount} headlines tracked · prices are simulated from news volume`
             : "Commodities, FX, and equities that move household line items"
         }
-        pill="Live tape"
-        pillLive
+        pill="Simulated prices"
       />
 
       <div className="tape">

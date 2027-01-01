@@ -1,10 +1,9 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api } from "../api/client";
+import { ProfileForm } from "../components/ProfileForm";
 import { ProgressBar } from "../components/ProgressBar";
 import { SectionHeader } from "../components/SectionHeader";
 import { ADVISORY_NOTE, RISK_POSTURE, TOGGLES } from "../data/mocks";
-import type { UserProfile } from "../types/api";
+import { useProfile } from "../hooks/useProfile";
 
 const UserIcon = (
   <svg viewBox="0 0 24 24">
@@ -13,20 +12,9 @@ const UserIcon = (
   </svg>
 );
 
-function housingLabel(p: UserProfile | undefined): string {
-  if (!p) return "—";
-  const t =
-    p.housingType === "RENT"
-      ? "Rent"
-      : p.housingType === "OWN_OUTRIGHT"
-      ? "Own outright"
-      : "Other fixed cost";
-  return `${t} · $${Math.round(p.monthlyHousingCad).toLocaleString()}/mo`;
-}
-
 export function ProfileScreen() {
   const [toggles, setToggles] = useState(TOGGLES);
-  const profileQ = useQuery({ queryKey: ["profile"], queryFn: api.profile });
+  const profileQ = useProfile();
   const p = profileQ.data;
 
   const flip = (idx: number) => {
@@ -49,7 +37,7 @@ export function ProfileScreen() {
           <div className="card-row" style={{ marginBottom: 12 }}>
             <h2 className="card-title">Household sensitivity</h2>
             <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
-              Drives the impact engine
+              Used for every estimate
             </span>
           </div>
           {profileQ.isLoading ? (
@@ -59,43 +47,12 @@ export function ProfileScreen() {
               Profile unavailable.
             </p>
           ) : (
-            <div className="profile-meta">
-              <div className="profile-row">
-                <small>Income band</small>
-                <strong>${p.incomeBand}</strong>
-              </div>
-              <div className="profile-row">
-                <small>Housing</small>
-                <strong>{housingLabel(p)}</strong>
-              </div>
-              <div className="profile-row">
-                <small>Commute</small>
-                <strong>{p.commuteKmPerWeek.toFixed(0)} km / week</strong>
-              </div>
-              <div className="profile-row">
-                <small>Dependents</small>
-                <strong>{p.dependents}</strong>
-              </div>
-              <div className="profile-row">
-                <small>Sector</small>
-                <strong>{p.sector}</strong>
-              </div>
-              <div className="profile-row">
-                <small>Gig / variable income</small>
-                <strong>{p.gigMode ? "Yes" : "No"}</strong>
-              </div>
-              <div className="profile-row" style={{ gridColumn: "span 2" }}>
-                <small>Stress tags</small>
-                <strong>{p.stressTags.join(" · ")}</strong>
-              </div>
-            </div>
+            <ProfileForm profile={p} />
           )}
 
           <div className="card-row" style={{ margin: "16px 0 12px" }}>
             <h2 className="card-title">Risk posture</h2>
-            <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
-              Modeled · not yet persisted
-            </span>
+            <span className="sample-tag">Sample data</span>
           </div>
           <div className="weights-list">
             {RISK_POSTURE.map((r) => (
@@ -107,9 +64,7 @@ export function ProfileScreen() {
         <article className="card col-5">
           <div className="card-row" style={{ marginBottom: 12 }}>
             <h2 className="card-title">Permissions</h2>
-            <span style={{ fontSize: 11, color: "var(--text-dim)" }}>
-              Manual confirm only
-            </span>
+            <span className="sample-tag">Preview · not saved</span>
           </div>
           <div className="toggle-list">
             {toggles.map((t, i) => (

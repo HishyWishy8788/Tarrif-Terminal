@@ -1,6 +1,7 @@
-// All mock content extracted from the Figma reference design.
-// Backend wiring stays where it overlaps (active intent, /api/feed, /api/chat,
-// /api/admin/seed) — everything else is client-only mock to mirror the design.
+// Sample content for the parts of the app that have no backend yet, plus the demo
+// scenarios. Screens that show sample content say so.
+
+import type { SeedKey } from "../types/api";
 
 export type Tone = "mint" | "amber" | "rose" | "sky" | "muted";
 
@@ -9,178 +10,50 @@ export type Tone = "mint" | "amber" | "rose" | "sky" | "muted";
 export type ScenarioKey =
   | "none"
   | "grocery-spike"
+  | "fuel-jump"
+  | "repair-costs"
+  | "job-risk"
   | "boc-cut"
-  | "cad-weakens"
-  | "heating-oil";
+  | "cad-weakens";
 
 export interface Scenario {
   key: ScenarioKey;
   label: string;
   tone: Tone;
-  // Optional backend seed mapping. Only food/fuel exist on the backend today.
-  backendSeed?: "food" | "fuel" | "repairs" | "labor";
-  bannerText: string;
-  cardTitle: string;
-  cardBody: string;
+  /** Creates a real alert, calculated by the backend from the profile. */
+  backendSeed?: SeedKey;
+  /** A fixed illustration with no alert behind it, so nothing to approve. */
+  example?: { title: string; body: string; monthlyCad: number };
 }
 
 export const SCENARIOS: Scenario[] = [
-  {
-    key: "grocery-spike",
-    label: "Grocery price spike",
-    tone: "mint",
-    backendSeed: "food",
-    bannerText:
-      "Scenario active: Grocery price spike — produce basket modeled +9.2% over 4 weeks",
-    cardTitle: "Scenario · Grocery price spike",
-    cardBody:
-      "Produce basket modeled at +9.2% over 4 weeks. Substitute plan would offset ~80%.",
-  },
+  { key: "grocery-spike", label: "Grocery price spike", tone: "mint", backendSeed: "food" },
+  { key: "fuel-jump", label: "Fuel price jump", tone: "amber", backendSeed: "fuel" },
+  { key: "repair-costs", label: "Repair parts tariff", tone: "sky", backendSeed: "repairs" },
+  { key: "job-risk", label: "Layoffs in your sector", tone: "rose", backendSeed: "labor" },
   {
     key: "boc-cut",
-    label: "BoC rate cut",
-    tone: "amber",
-    bannerText: "Scenario active: BoC rate cut — variable mortgage modeled −$48/mo",
-    cardTitle: "Scenario · BoC rate cut",
-    cardBody:
-      "25bps cut path priced in. Variable mortgage saves ≈ $48/mo at current balance.",
+    label: "BoC rate cut (example)",
+    tone: "muted",
+    example: {
+      title: "BoC rate cut",
+      body: "A 25 basis point cut would save about $48 a month on a typical variable mortgage.",
+      monthlyCad: -48,
+    },
   },
   {
     key: "cad-weakens",
-    label: "CAD weakens 5%",
-    tone: "amber",
-    bannerText:
-      "Scenario active: CAD weakens 5% — USD-priced exposure modeled +$31/mo",
-    cardTitle: "Scenario · CAD weakens 5%",
-    cardBody:
-      "USD subs and US-priced goods +$31/mo. Annual prepay locks today's rate.",
+    label: "CAD weakens 5% (example)",
+    tone: "muted",
+    example: {
+      title: "CAD weakens 5%",
+      body: "Subscriptions and goods priced in US dollars would cost about $31 more a month.",
+      monthlyCad: 31,
+    },
   },
-  {
-    key: "heating-oil",
-    label: "Heating oil surge",
-    tone: "rose",
-    backendSeed: "fuel",
-    bannerText:
-      "Scenario active: Heating oil surge — winter fill modeled +$210",
-    cardTitle: "Scenario · Heating oil surge",
-    cardBody:
-      "Winter fill modeled at +$210 vs last season. Pre-buy window closes in 9 days.",
-  },
-];
-
-export const DEFAULT_ALERT_TEXT =
-  "New 18% tariff on US produce — household grocery basket impact pending review";
-
-// ---------- Dashboard ----------
-
-export interface FeedCardData {
-  source: string;
-  chip: string;
-  chipTone: Tone;
-  title: string;
-  impact: string;
-  value: string;
-  dir: "up" | "down";
-  when: string;
-}
-
-export const DASHBOARD_FEED: FeedCardData[] = [
-  {
-    source: "Interest rates",
-    chip: "Variable mortgage",
-    chipTone: "sky",
-    title: "BoC signals 25bps cut probable at June meeting",
-    impact: "Variable mortgage",
-    value: "−$48",
-    dir: "down",
-    when: "3m ago",
-  },
-  {
-    source: "Energy",
-    chip: "Fuel + heating",
-    chipTone: "amber",
-    title: "WTI crude jumps 6.4% on supply cut headline",
-    impact: "Fuel + heating",
-    value: "+$24",
-    dir: "up",
-    when: "11m ago",
-  },
-  {
-    source: "FX",
-    chip: "USD subscriptions",
-    chipTone: "mint",
-    title: "USD subscriptions",
-    impact: "Streaming bundle",
-    value: "+$7",
-    dir: "up",
-    when: "27m ago",
-  },
-];
-
-export const EXPOSURE_VECTORS: { label: string; pct: number; tone: Tone }[] = [
-  { label: "Utility", pct: 12.4, tone: "mint" },
-  { label: "Transport", pct: 18.1, tone: "amber" },
-  { label: "Goods", pct: 4.2, tone: "muted" },
-];
-
-export const GUARDRAIL_CONFIDENCE = [
-  { label: "Receipt match", value: 92 },
-  { label: "Substitute availability", value: 78 },
-  { label: "Price-pass-through model", value: 85 },
 ];
 
 // ---------- Economic News view ----------
-
-export const ECON_FEED = [
-  {
-    headline: "BoC signals 25bps rate cut probable at June meeting",
-    impact: "Variable mortgage −$48/mo",
-    sentiment: "Dovish",
-    tone: "mint" as Tone,
-    when: "3m ago",
-    region: "CA",
-  },
-  {
-    headline: "White House extends 18% tariff to Mexican produce category",
-    impact: "Grocery basket +$22/mo",
-    sentiment: "Hawkish",
-    tone: "rose" as Tone,
-    when: "14m ago",
-    region: "US",
-  },
-  {
-    headline: "ECB minutes hint at slower policy easing path",
-    impact: "EUR-priced subs +$3/mo",
-    sentiment: "Hawkish",
-    tone: "amber" as Tone,
-    when: "1h ago",
-    region: "EU",
-  },
-  {
-    headline: "StatsCan CPI prints 2.7% YoY, shelter remains sticky",
-    impact: "Rent guidance unchanged",
-    sentiment: "Neutral",
-    tone: "muted" as Tone,
-    when: "2h ago",
-    region: "CA",
-  },
-  {
-    headline:
-      "Powell: 'restrictive for longer' if services inflation holds",
-    impact: "USD subs +$7/mo",
-    sentiment: "Hawkish",
-    tone: "amber" as Tone,
-    when: "3h ago",
-    region: "US",
-  },
-];
-
-export const SIGNAL_WEIGHTS: { label: string; value: number; tone: Tone }[] = [
-  { label: "Tariff & trade", value: 84, tone: "rose" },
-  { label: "Central banks", value: 61, tone: "amber" },
-  { label: "Inflation prints", value: 47, tone: "mint" },
-  { label: "Geopolitics", value: 29, tone: "muted" },
-];
 
 export const ECON_CALENDAR = [
   { when: "Tue 09:30", what: "CA CPI release", weight: "high" },
@@ -205,33 +78,6 @@ export const MARKET_TAPE: MarketTicker[] = [
   { sym: "TSX", name: "Composite", px: "21,884", chg: "−0.3%", dir: "down" },
   { sym: "Wheat", name: "CBOT", px: "$6.42", chg: "+2.2%", dir: "up" },
   { sym: "Gold", name: "Spot", px: "$2,378", chg: "+0.4%", dir: "up" },
-];
-
-export const MARKET_CARDS = [
-  {
-    chip: "Energy",
-    chipTone: "amber" as Tone,
-    title: "WTI jumps 6.4% on OPEC+ supply cut headline",
-    impact: "Fuel + heating +$24/mo",
-  },
-  {
-    chip: "FX",
-    chipTone: "sky" as Tone,
-    title: "CAD weakens to 1.41 vs USD on trade headlines",
-    impact: "USD subs +$7/mo",
-  },
-  {
-    chip: "Agri",
-    chipTone: "mint" as Tone,
-    title: "Wheat futures climb on Black Sea export concerns",
-    impact: "Bakery basket +$3/mo",
-  },
-  {
-    chip: "Equities",
-    chipTone: "mint" as Tone,
-    title: "TSX banks rally on rate-cut repositioning",
-    impact: "RRSP holdings +$112",
-  },
 ];
 
 // ---------- Household view ----------
@@ -266,15 +112,6 @@ export const HEATING = [
 
 // ---------- Profile view ----------
 
-export const PROFILE_USER = {
-  name: "Avery Tremblay",
-  region: "Toronto, ON · Household of 3",
-  email: "avery@household.demo",
-  currency: "CAD (default)",
-  regionLabel: "Ontario, Canada",
-  sustainability: "Moderate",
-};
-
 export const RISK_POSTURE = [
   { label: "Tariff & trade sensitivity", value: 78, tone: "rose" as Tone },
   { label: "Rate sensitivity (mortgage)", value: 64, tone: "amber" as Tone },
@@ -300,8 +137,6 @@ export const ANALYSTS = [
     role: "Macro Analyst",
     note:
       "Tariff pass-through to Canadian retail typically lands in week 3. Expect a brief dip in basket inflation before the full step-up.",
-    confidence: 82,
-    color: "from-emerald-400/40 to-emerald-600/40",
     avatarTone: "mint" as Tone,
   },
   {
@@ -309,8 +144,6 @@ export const ANALYSTS = [
     role: "Household Strategy",
     note:
       "Approving the substitute plan will offset roughly 80% of the new produce cost without changing your shopping cadence.",
-    confidence: 91,
-    color: "from-sky-400/40 to-indigo-500/40",
     avatarTone: "sky" as Tone,
   },
   {
@@ -318,17 +151,8 @@ export const ANALYSTS = [
     role: "FX & Subscriptions",
     note:
       "USD subs are the quiet leak right now. A small annual prepay on Adobe locks today's CAD rate.",
-    confidence: 76,
-    color: "from-amber-400/40 to-rose-500/40",
     avatarTone: "amber" as Tone,
   },
-];
-
-export const AUDIT_HISTORY = [
-  { who: "You", what: "Approved · Switch hydro to ULO plan", when: "2h ago", tone: "mint" as Tone },
-  { who: "Tariff AI", what: "Flagged · US produce tariff impact", when: "3h ago", tone: "amber" as Tone },
-  { who: "You", what: "Dismissed · Streaming bundle alert", when: "1d ago", tone: "muted" as Tone },
-  { who: "System", what: "Synced · 4 accounts via Plaid", when: "1d ago", tone: "sky" as Tone },
 ];
 
 export type ViewKey = "dashboard" | "economic" | "market" | "household" | "profile";

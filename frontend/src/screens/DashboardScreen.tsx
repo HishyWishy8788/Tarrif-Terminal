@@ -1,18 +1,15 @@
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { api } from "../api/client";
 import { LiveDigit } from "../components/LiveDigit";
 import { ProgressBar } from "../components/ProgressBar";
 import { SectionHeader } from "../components/SectionHeader";
 import { CATEGORY_LABELS, CATEGORY_TONES, relativeTime } from "../components/labels";
 import { useLiveData } from "../hooks/useLiveData";
-import {
-  EXPOSURE_VECTORS,
-  GUARDRAIL_CONFIDENCE,
-  SCENARIOS,
-  type ScenarioKey,
-} from "../data/mocks";
-import type { AIIntent, WaveSample, WorldSignal } from "../types/api";
+import { useActiveIntent, useDecide, type IntentAction } from "../hooks/useIntents";
+import { SCENARIOS, type ScenarioKey } from "../data/mocks";
+import { type DollarRange, dollarRange, formatRange, multiplierFor } from "../lib/impact";
+import type { AIIntent, EventCategory, WaveSample, WorldSignal } from "../types/api";
 
 interface Props {
   scenario: ScenarioKey;
@@ -23,20 +20,6 @@ const HouseholdIcon = (
     <path d="M3 11l9-7 9 7v9a2 2 0 0 1-2 2h-4v-7H9v7H5a2 2 0 0 1-2-2z" />
   </svg>
 );
-
-function impactNumeric(
-  intent: AIIntent | null,
-  scenario: ScenarioKey,
-  liveHigh: number | null,
-): number {
-  if (scenario === "boc-cut") return -48;
-  if (scenario === "cad-weakens") return 31;
-  if (scenario === "heating-oil") return 210;
-  if (liveHigh != null) return liveHigh;
-  if (intent?.impact.monthlyCadHigh != null) return intent.impact.monthlyCadHigh;
-  if (intent?.impact.oneTimeCadHigh != null) return intent.impact.oneTimeCadHigh;
-  return 0;
-}
 
 function buildWavePath(samples: WaveSample[], width = 400, height = 200): string {
   if (samples.length === 0) {
@@ -60,32 +43,46 @@ function buildWavePath(samples: WaveSample[], width = 400, height = 200): string
   return `M${xs[0].toFixed(1)},${ys[0].toFixed(1)} ${segments.join(" ")}`;
 }
 
-function impactLabel(scenario: ScenarioKey): string {
-  if (scenario === "boc-cut") return "Estimated Monthly Savings";
-  if (scenario === "heating-oil") return "Estimated One-time Variance";
-  return "Estimated Monthly Variance";
+function ImpactAmount({ range }: { range: DollarRange | null }) {
+  if (!range) return <p className="impact-none">No dollar estimate</p>;
+  const saving = range.high < 0;
+  const low = Math.abs(range.low);
+  const high = Math.abs(range.high);
+  return (
+    <div className="impact-value">
+      <span aria-hidden>{saving ? "−" : "+"}$</span>
+      {low !== high && (
+        <>
+          <LiveDigit value={low} ariaLabel="Lowest estimate in CAD" />
+          <span aria-hidden>–</span>
+        </>
+      )}
+      <LiveDigit value={high} ariaLabel="Highest estimate in CAD" />
+      <span className="impact-value-suffix">
+        {range.cadence === "monthly" ? "/mo" : "one time"}
+      </span>
+    </div>
+  );
 }
 
-function impactSupport(intent: AIIntent | null, scenario: ScenarioKey): string {
-  if (scenario === "boc-cut")
-    return "Variable mortgage saves ≈ $48/mo if the median 25bps cut path holds.";
-  if (scenario === "cad-weakens")
-    return "USD-priced subscriptions and US-sourced goods absorb the FX move.";
-  if (scenario === "heating-oil")
-    return "Modeled winter fill cost vs last season. Pre-buy window closes in 9 days.";
-  if (intent?.narrative.causalChain) return intent.narrative.causalChain;
-  return "No active alert. Household exposure is currently neutral.";
-}
-
-function severityFoot(intent: AIIntent | null, scenario: ScenarioKey): string {
-  if (scenario === "boc-cut") return "Low severity · Interest rates";
-  if (scenario === "cad-weakens") return "Moderate severity · FX";
-  if (scenario === "heating-oil") return "High severity · Energy";
-  if (!intent) return "No active alert";
-  const sev =
-    intent.signal.confidence >= 0.75 ? "High" :
-    intent.signal.confidence >= 0.55 ? "Moderate" : "Low";
-  return `${sev} severity · ${CATEGORY_LABELS[intent.signal.category]}`;
+function HowCalculated({ intent, multiplier }: { intent: AIIntent; multiplier: number }) {
+  const base = dollarRange(intent.impact);
+  return (
+    <details className="impact-details">
+      <summary>How this was calculated</summary>
+      <ul>
+        {intent.impact.assumptions.map((a) => (
+          <li key={a}>{a}</li>
+        ))}
+        {base && multiplier !== 1 && (
+          <li>
+            Starts from {formatRange(base)}, then ×{multiplier.toFixed(2)} for current news
+            volume and your calibration answers.
+          </li>
+        )}
+      </ul>
+    </details>
+  );
 }
 
 function FeedCardFromSignal({ signal }: { signal: WorldSignal }) {
@@ -112,11 +109,7 @@ function FeedCardFromSignal({ signal }: { signal: WorldSignal }) {
 }
 
 export function DashboardScreen({ scenario }: Props) {
-  const qc = useQueryClient();
-  const activeQ = useQuery({
-    queryKey: ["activeIntent"],
-    queryFn: api.activeIntent,
-  });
+  const activeQ = useActiveIntent();
   const globalQ = useQuery({
     queryKey: ["feed", "GLOBAL"],
     queryFn: () => api.feed("GLOBAL"),
@@ -129,38 +122,37 @@ export function DashboardScreen({ scenario }: Props) {
   });
   const liveQ = useLiveData();
 
-  const transitionM = useMutation({
-    mutationFn: ({
-      id,
-      action,
-    }: {
-      id: string;
-      action: "approve" | "reject" | "snooze";
-    }) => {
-      if (action === "approve") return api.approve(id);
-      if (action === "reject") return api.reject(id);
-      return api.snooze(id);
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["activeIntent"] }),
-  });
+  const decideM = useDecide();
 
-  const onAction = (action: "approve" | "reject" | "snooze") => {
-    if (!activeQ.data) return;
-    transitionM.mutate({ id: activeQ.data.id, action });
-  };
-
-  const scenarioMeta = SCENARIOS.find((s) => s.key === scenario);
+  const example = SCENARIOS.find((s) => s.key === scenario)?.example;
   const intent = activeQ.data ?? null;
   const live = liveQ.data ?? null;
 
-  const liveHigh = live?.activeImpact.monthlyCadHigh
-    ?? live?.activeImpact.oneTimeCadHigh
-    ?? null;
+  // An example has no alert behind it. Its buttons must not act on whichever
+  // alert happens to be open.
+  const shown = example ? null : intent;
+  const multiplier = shown ? multiplierFor(shown, live) : 1;
+  const range: DollarRange | null = example
+    ? { low: example.monthlyCad, high: example.monthlyCad, cadence: "monthly" }
+    : shown && dollarRange(shown.impact, multiplier);
+
+  const onAction = (action: IntentAction) => {
+    if (shown) decideM.mutate({ id: shown.id, action });
+  };
+
   const wavePath = useMemo(
     () => buildWavePath(live?.waveSamples ?? []),
     [live?.waveSamples],
   );
-  const impactNum = impactNumeric(intent, scenario, liveHigh);
+  const pressures = Object.entries(live?.pressureByCategory ?? {})
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 3) as [EventCategory, number][];
+
+  const idle = activeQ.isLoading
+    ? "Checking for alerts…"
+    : activeQ.isError
+      ? "Could not reach the Tariff server. Check that the backend is running."
+      : "No alerts need a decision. Pick a demo scenario in the sidebar to try one.";
 
   // Top 3 feed cards from real signals (mix global + market by recency).
   const feed = [...(globalQ.data ?? []), ...(marketQ.data ?? [])]
@@ -174,11 +166,12 @@ export function DashboardScreen({ scenario }: Props) {
         title="Household Impact"
         subtitle={
           live
-            ? `${live.headlineCount} live headlines · pressure ×${live.activeImpact.multiplier.toFixed(2)}`
+            ? live.headlineCount > 0
+              ? `${live.headlineCount} live headlines tracked`
+              : "Showing sample headlines. No live news is connected."
             : "Macro signals translated into household budget impacts"
         }
-        pill={intent ? "Pending review" : "All clear"}
-        pillLive
+        pill={example ? "Example" : intent ? "Needs your decision" : activeQ.isSuccess ? "All clear" : "Waiting"}
       />
 
       <div className="grid12">
@@ -187,7 +180,7 @@ export function DashboardScreen({ scenario }: Props) {
           <div className="impact-head">
             <div>
               <p className="impact-eyebrow">Household Impact</p>
-              <p className="impact-sub">{impactLabel(scenario)}</p>
+              <p className="impact-sub">{example ? "Example only, not your household" : "Estimated cost to your household"}</p>
             </div>
             <span className="impact-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24">
@@ -196,23 +189,28 @@ export function DashboardScreen({ scenario }: Props) {
             </span>
           </div>
 
-          <div className="impact-value">
-            <span aria-hidden>{impactNum < 0 ? "−" : "+"}$</span>
-            <LiveDigit value={Math.abs(impactNum)} ariaLabel="Household impact in CAD" />
-            <span className="impact-value-suffix">/mo</span>
-          </div>
+          {example || shown ? <ImpactAmount range={range} /> : null}
 
-          <p className="impact-supporting">{impactSupport(intent, scenario)}</p>
+          <p className="impact-supporting">
+            {example?.body ?? shown?.narrative.causalChain ?? idle}
+          </p>
 
-          <div className="impact-foot">{severityFoot(intent, scenario)}</div>
+          {shown && <HowCalculated intent={shown} multiplier={multiplier} />}
+
+          {shown && (
+            <div className="impact-foot">
+              {CATEGORY_LABELS[shown.signal.category]} · {shown.impact.horizon}
+            </div>
+          )}
         </article>
 
         {/* Exposure Vectors with wave */}
         <article className="card exposure-card col-7">
           <div className="exposure-head">
             <div>
-              <p className="exposure-eyebrow">Exposure Vectors</p>
-              <p className="exposure-title">90-day rolling window</p>
+              <p className="exposure-eyebrow">News pressure</p>
+              <p className="exposure-title">Last 30 minutes</p>
+              <p className="exposure-sub">Matching headlines. Older ones count for less.</p>
             </div>
             <span className="section-header-pill pill-live">Live</span>
           </div>
@@ -231,10 +229,10 @@ export function DashboardScreen({ scenario }: Props) {
           </div>
 
           <div className="exposure-grid">
-            {EXPOSURE_VECTORS.map((v) => (
-              <div key={v.label} className={`exposure-cell tone-${v.tone}`}>
-                <small>{v.label}</small>
-                <strong>+{v.pct.toFixed(1)}%</strong>
+            {pressures.map(([category, score]) => (
+              <div key={category} className={`exposure-cell tone-${CATEGORY_TONES[category]}`}>
+                <small>{CATEGORY_LABELS[category]}</small>
+                <strong>{score.toFixed(1)}</strong>
               </div>
             ))}
           </div>
@@ -252,28 +250,25 @@ export function DashboardScreen({ scenario }: Props) {
               <h2>AI Guardrail · Recommendation</h2>
             </div>
             <span className="guardrail-status">
-              {intent ? "Pending your confirmation" : "No pending action"}
+              {shown ? "Waiting for you" : "Nothing to decide"}
             </span>
           </header>
 
           <div className="guardrail-body">
             <div className="guardrail-recommendation">
-              <h3>
-                {scenarioMeta?.cardTitle ??
-                  intent?.signal.title ??
-                  "No active recommendation"}
-              </h3>
+              <h3>{example?.title ?? shown?.signal.title ?? "Nothing to decide"}</h3>
               <p>
-                {scenarioMeta?.cardBody ??
-                  (intent
-                    ? `${intent.narrative.causalChain} ${intent.narrative.recommendedAction}.`
-                    : "Approve a scenario from the sidebar to populate a Route Guard recommendation.")}
+                {example
+                  ? "This is an illustration, so there is nothing to approve."
+                  : shown
+                    ? `Suggested step: ${shown.narrative.recommendedAction}.`
+                    : idle}
               </p>
               <div className="guardrail-actions">
                 <button
                   type="button"
                   className="btn btn-primary"
-                  disabled={!intent || transitionM.isPending}
+                  disabled={!shown || decideM.isPending}
                   onClick={() => onAction("approve")}
                 >
                   Approve Action
@@ -281,38 +276,49 @@ export function DashboardScreen({ scenario }: Props) {
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  disabled={!intent || transitionM.isPending}
+                  disabled={!shown || decideM.isPending}
                   onClick={() => onAction("snooze")}
                 >
-                  Later
+                  Later (1 hour)
                 </button>
                 <button
                   type="button"
                   className="btn btn-quiet"
-                  disabled={!intent || transitionM.isPending}
+                  disabled={!shown || decideM.isPending}
                   onClick={() => onAction("reject")}
                 >
                   Dismiss
                 </button>
               </div>
-              <p style={{ marginTop: 12, fontSize: 11, color: "var(--text-dim)" }}>
-                Nothing proceeds until you manually confirm
+              {decideM.isError && (
+                <p className="form-error" role="alert">
+                  That decision was not saved. The alert has been refreshed.
+                </p>
+              )}
+              <p className="guardrail-note">
+                Approving records your decision. Tariff never moves money.
               </p>
             </div>
 
-            <div className="guardrail-confidence">
-              <div className="guardrail-confidence-eyebrow">Confidence factors</div>
-              {GUARDRAIL_CONFIDENCE.map((c) => (
-                <ProgressBar key={c.label} label={c.label} value={c.value} tone="mint" />
-              ))}
-            </div>
+            {shown && (
+              <div className="guardrail-confidence">
+                <div className="guardrail-confidence-eyebrow">Why you are seeing this</div>
+                <ProgressBar
+                  label="Match confidence"
+                  value={Math.round(shown.signal.confidence * 100)}
+                  tone="mint"
+                />
+                <p>{shown.signal.rationale}</p>
+                <p>Source: {shown.signal.source}</p>
+              </div>
+            )}
           </div>
         </article>
 
         {/* 3 mini feed cards from real signals */}
         {feed.length === 0 ? (
           <p className="card-subtle col-12" style={{ color: "var(--text-mute)" }}>
-            Loading signals…
+            {globalQ.isLoading || marketQ.isLoading ? "Loading signals…" : "No signals yet."}
           </p>
         ) : (
           feed.map((s) => <FeedCardFromSignal key={s.id} signal={s} />)

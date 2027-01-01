@@ -1,4 +1,6 @@
 import { SectionHeader } from "../components/SectionHeader";
+import { useLiveData } from "../hooks/useLiveData";
+import { usdTotalInCad } from "../lib/impact";
 import { ACCOUNTS, ENVELOPES, HEATING, SUBS } from "../data/mocks";
 
 const HouseIcon = (
@@ -7,8 +9,10 @@ const HouseIcon = (
   </svg>
 );
 
+const FALLBACK_USDCAD = 1.41;
+
 export function HouseholdScreen() {
-  const usdSubs = SUBS.filter((s) => s.ccy === "USD").reduce((a, b) => a + b.mo, 0);
+  const usdCad = useLiveData().data?.tickerPrices.USDCAD ?? FALLBACK_USDCAD;
 
   return (
     <div>
@@ -16,14 +20,14 @@ export function HouseholdScreen() {
         icon={HouseIcon}
         title="Household"
         subtitle="Accounts, budget envelopes, and recurring exposure"
-        pill="4 accounts synced"
+        pill="Sample data"
       />
 
       <div className="grid12">
         <article className="card col-6">
           <div className="card-row" style={{ marginBottom: 12 }}>
             <h2 className="card-title">Linked accounts</h2>
-            <span style={{ fontSize: 11, color: "var(--text-dim)" }}>Plaid synced · 2m ago</span>
+            <span className="sample-tag">No bank connected</span>
           </div>
           <div className="account-list">
             {ACCOUNTS.map((a) => (
@@ -78,8 +82,8 @@ export function HouseholdScreen() {
             ))}
           </div>
           <div className="subs-foot">
-            <span>FX-sensitive total</span>
-            <strong>≈ CAD {usdSubs.toFixed(2)}/mo</strong>
+            <span>USD total, converted at {usdCad.toFixed(2)}</span>
+            <strong>≈ CAD {usdTotalInCad(SUBS, usdCad).toFixed(2)}/mo</strong>
           </div>
         </article>
 

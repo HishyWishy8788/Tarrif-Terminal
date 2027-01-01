@@ -54,6 +54,7 @@ export interface AIIntent {
   state: IntentState;
   createdAt: string;
   updatedAt: string;
+  snoozedUntil?: string | null;
   auditLog: AuditEntry[];
 }
 
