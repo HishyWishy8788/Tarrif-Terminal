@@ -35,6 +35,23 @@ def compute_impact(category: EventCategory, profile: UserProfile) -> MicroImpact
     return _unclassified_impact()
 
 
+def suggested_buffer(impact: MicroImpact) -> int:
+    """Monthly amount to set aside: the middle of the range, to the nearest $5."""
+    if impact.monthlyCadLow is None or impact.monthlyCadHigh is None:
+        return 0
+    return round((impact.monthlyCadLow + impact.monthlyCadHigh) / 2 / 5) * 5
+
+
+def describe_action(template: str, impact: MicroImpact) -> str:
+    """Fill {buffer} so that advice never quotes a figure the formulas did not."""
+    if "{buffer}" not in template:
+        return template
+    buffer = suggested_buffer(impact)
+    if buffer == 0:
+        return "No extra buffer needed"
+    return template.replace("{buffer}", f"${buffer}")
+
+
 def _grocery_impact(profile: UserProfile) -> MicroImpact:
     monthly_basket = GROCERY_PER_ADULT_CAD + profile.dependents * GROCERY_PER_DEPENDENT_CAD
     return MicroImpact(

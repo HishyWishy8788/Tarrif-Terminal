@@ -16,6 +16,8 @@ OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "gemma4:e2b")
 OLLAMA_TIMEOUT = float(os.environ.get("OLLAMA_TIMEOUT", "60"))
 
+TRUST_PROXY = os.environ.get("TRUST_PROXY", "") == "1"
+
 CHAT_RATE_LIMIT = 10
 CHAT_RATE_WINDOW_S = 60.0
 HISTORY_CAP = 10
@@ -46,12 +48,12 @@ _buckets: dict[str, list[float]] = defaultdict(list)
 _buckets_lock = asyncio.Lock()
 
 
-def _client_ip(request: Request) -> str:
-    # Trust x-forwarded-for when behind a known proxy; otherwise fall back to
-    # the direct peer. For local demos the peer is enough.
+def client_ip(request: Request) -> str:
+    # Callers can send any x-forwarded-for they like, which would dodge the rate
+    # limit. Only read it behind a proxy, which appends the real peer last.
     fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        return fwd.split(",")[0].strip()
+    if TRUST_PROXY and fwd:
+        return fwd.split(",")[-1].strip()
     if request.client:
         return request.client.host
     return "unknown"

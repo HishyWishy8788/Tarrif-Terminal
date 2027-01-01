@@ -1,9 +1,9 @@
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from impact_engine import compute_impact
+from impact_engine import compute_impact, describe_action
 from models import (
     AIIntent,
     AuditEntry,
@@ -16,8 +16,21 @@ from models import (
 DATA_DIR = Path(__file__).parent / "data"
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _iso(moment: datetime) -> str:
+    # Fixed precision, so that timestamps also sort correctly as text.
+    return moment.isoformat(timespec="microseconds").replace("+00:00", "Z")
+
+
 def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+    return _iso(_now())
+
+
+class AlreadyDecided(Exception):
+    """The alert was approved or dismissed, and that decision is final."""
 
 
 class Store:
@@ -29,6 +42,7 @@ class Store:
         self.seeds: dict[str, dict] = {}
         self.intents: dict[str, AIIntent] = {}
         self._intent_counter = 0
+        self._action_templates: dict[str, str] = {}
         self.load()
 
     def load(self) -> None:
@@ -46,6 +60,7 @@ class Store:
             self.seeds = json.load(f)
 
         self.intents = {}
+        self._action_templates = {}
         self._intent_counter = 0
         self.create_intent_from_seed("food")
 
@@ -78,13 +93,14 @@ class Store:
     ) -> AIIntent:
         self._intent_counter += 1
         ts = now_iso()
+        impact = compute_impact(signal.category, self.profile)
         intent = AIIntent(
             id=f"intent_{self._intent_counter:03d}",
             signal=signal,
-            impact=compute_impact(signal.category, self.profile),
+            impact=impact,
             narrative=IntentNarrative(
                 causalChain=causal_chain,
-                recommendedAction=recommended_action,
+                recommendedAction=describe_action(recommended_action, impact),
             ),
             state="PENDING",
             createdAt=ts,
@@ -98,6 +114,7 @@ class Store:
             ],
         )
         self.intents[intent.id] = intent
+        self._action_templates[intent.id] = recommended_action
         return intent
 
     def list_signals(self, origin: Optional[str] = None) -> list[WorldSignal]:
@@ -124,13 +141,22 @@ class Store:
         """Called by adapter cron after a successful fetch."""
         self.live_signals = list(new_signals)
 
+    def _wake_snoozed(self) -> None:
+        """Return alerts to PENDING once the time the user asked for has passed."""
+        now = now_iso()
+        for intent in self.intents.values():
+            if intent.state == "SNOOZED" and intent.snoozedUntil and intent.snoozedUntil <= now:
+                self.transition(intent.id, "PENDING", note="snooze ended")
+
     def list_intents(self, state: Optional[str] = None) -> list[AIIntent]:
+        self._wake_snoozed()
         items = sorted(self.intents.values(), key=lambda i: i.createdAt, reverse=True)
         if state is None:
             return items
         return [i for i in items if i.state == state]
 
     def active_intent(self) -> Optional[AIIntent]:
+        self._wake_snoozed()
         pending = [i for i in self.intents.values() if i.state == "PENDING"]
         pending.sort(key=lambda i: i.createdAt, reverse=True)
         return pending[0] if pending else None
@@ -140,12 +166,18 @@ class Store:
         intent_id: str,
         new_state: IntentState,
         note: Optional[str] = None,
+        snooze_minutes: Optional[int] = None,
     ) -> Optional[AIIntent]:
         intent = self.intents.get(intent_id)
         if intent is None:
             return None
+        if intent.state in ("APPROVED", "REJECTED"):
+            raise AlreadyDecided(intent.state)
         ts = now_iso()
         intent.state = new_state
+        intent.snoozedUntil = (
+            _iso(_now() + timedelta(minutes=snooze_minutes)) if snooze_minutes else None
+        )
         intent.updatedAt = ts
         intent.auditLog.append(
             AuditEntry(ts=ts, event=f"STATE_{new_state}", note=note)
@@ -154,6 +186,22 @@ class Store:
 
     def replace_profile(self, profile: UserProfile) -> UserProfile:
         self.profile = profile
+        # Alerts still awaiting a decision must show this household's figures.
+        # Decided ones keep the figures the user actually agreed to.
+        for intent in self.intents.values():
+            if intent.state not in ("PENDING", "SNOOZED"):
+                continue
+            impact = compute_impact(intent.signal.category, profile)
+            if impact == intent.impact:
+                continue
+            intent.impact = impact
+            intent.narrative.recommendedAction = describe_action(
+                self._action_templates[intent.id], impact
+            )
+            intent.updatedAt = now_iso()
+            intent.auditLog.append(
+                AuditEntry(ts=intent.updatedAt, event="RECALCULATED", note="profile changed")
+            )
         return self.profile
 
     def reset(self) -> None:
